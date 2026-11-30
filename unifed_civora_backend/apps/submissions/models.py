@@ -145,6 +145,10 @@ class Submission(ProjectScopedModel):
                     "Submission activity does not belong to the specified Project."
                 )
 
+    @property
+    def code(self) -> str:
+        return self.reference_code
+
     def __str__(self) -> str:
         return f"{self.reference_code}: {self.title} ({self.status})"
 

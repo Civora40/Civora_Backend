@@ -11,6 +11,8 @@ class IsTenantMember(BasePermission):
     message = "You do not have access to this organization."
 
     def has_permission(self, request, view) -> bool:
+        if request.user and request.user.is_authenticated and getattr(request.user, "is_platform_admin", False):
+            return True
         org = resolve_request_organization(request)
         if (
             request.user
