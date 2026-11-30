@@ -230,12 +230,21 @@ class ReportListCreateView(APIView):
         serializer.is_valid(raise_exception=True)
         validated = serializer.validated_data
 
-        org = request.organization
+        org = getattr(request, "organization", None)
         project_id = validated["projectId"]
-        authorized_projects = get_authorized_projects_for_user(user=request.user, organization_id=org.id)
-        project = authorized_projects.filter(id=project_id).first()
-        if not project:
-            raise ValidationError({"projectId": ["A valid authorized project is required to create a report."]})
+
+        if request.user.is_platform_admin and not org:
+            project = Project.objects.filter(id=project_id).first()
+            if not project:
+                raise ValidationError({"projectId": ["A valid authorized project is required to create a report."]})
+            org = project.organization
+        else:
+            if not org:
+                raise PermissionDenied("Organization context is required.")
+            authorized_projects = get_authorized_projects_for_user(user=request.user, organization_id=org.id)
+            project = authorized_projects.filter(id=project_id).first()
+            if not project:
+                raise ValidationError({"projectId": ["A valid authorized project is required to create a report."]})
 
         template = None
         template_id = validated.get("templateId")
@@ -559,7 +568,11 @@ class ReportTemplateListCreateView(APIView):
     @extend_schema(tags=["Reports"], summary="Create an organization report template")
     def post(self, request):
         body = request.data or {}
-        org = request.organization
+        org = getattr(request, "organization", None)
+        if not org and request.user.is_platform_admin:
+            org = Organization.objects.first()
+        if not org:
+            raise PermissionDenied("Organization context is required.")
         code = (body.get("code") or f"TPL-{int(timezone.now().timestamp()) % 10000}").upper()
         tpl = ReportTemplate.objects.create(
             organization=org,
@@ -584,12 +597,18 @@ class ReportTemplateDetailView(APIView):
 
     @extend_schema(tags=["Reports"], summary="Get report template by ID")
     def get(self, request, template_id):
-        tpl = get_object_or_404(ReportTemplate, id=template_id, organization=request.organization)
+        if request.user.is_platform_admin and not request.headers.get("X-Organization-ID"):
+            tpl = get_object_or_404(ReportTemplate, id=template_id)
+        else:
+            tpl = get_object_or_404(ReportTemplate, id=template_id, organization=request.organization)
         return api_success(data=serialize_template(tpl))
 
     @extend_schema(tags=["Reports"], summary="Update report template")
     def patch(self, request, template_id):
-        tpl = get_object_or_404(ReportTemplate, id=template_id, organization=request.organization)
+        if request.user.is_platform_admin and not request.headers.get("X-Organization-ID"):
+            tpl = get_object_or_404(ReportTemplate, id=template_id)
+        else:
+            tpl = get_object_or_404(ReportTemplate, id=template_id, organization=request.organization)
         body = request.data or {}
         if "name" in body:
             tpl.name = body["name"]
