@@ -76,6 +76,8 @@ class Task(ProjectScopedModel):
         blank=True,
         related_name="verified_tasks",
     )
+    acceptance_notes = models.TextField(blank=True, default="")
+    blocked_reason = models.TextField(blank=True, default="")
 
     class Meta:
         db_table = "civora_tasks"
